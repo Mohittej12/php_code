@@ -1,0 +1,74 @@
+//python app.py
+from flask import Flask, request, jsonify
+import mysql.connector
+import bcrypt
+
+app = Flask(__name__)
+
+# MySQL connection
+db = mysql.connector.connect(
+    host="localhost",
+    user="root",
+    password="",
+    database="wbc_app"
+)
+cursor = db.cursor()
+
+# Register (email + password)
+@app.route('/register', methods=['POST'])
+def register():
+    data = request.json
+    email = data['email']
+    password = data['password'].encode('utf-8')  # convert to bytes
+    
+    # Hash the password
+    hashed_password = bcrypt.hashpw(password, bcrypt.gensalt())
+    
+    # Save hashed password to DB
+    try:
+        cursor.execute("INSERT INTO users (email, password) VALUES (%s, %s)", (email, hashed_password))
+        db.commit()
+        return jsonify({"message": "User registered successfully!"})
+    except mysql.connector.Error as err:
+        return jsonify({"message": f"Registration failed: {err}"}), 400
+
+# Login check
+@app.route('/login', methods=['POST'])
+def login():
+    data = request.json
+    email = data['email']
+    password = data['password'].encode('utf-8')
+    
+    # Fetch hashed password from DB
+    cursor.execute("SELECT password FROM users WHERE email=%s", (email,))
+    result = cursor.fetchone()
+    
+    if result and bcrypt.checkpw(password, result[0].encode('utf-8')):
+        return jsonify({"message": "Login successful!"})
+    else:
+        return jsonify({"message": "Invalid credentials"}), 401
+
+# Save analysis data
+@app.route('/save_analysis', methods=['POST'])
+def save_analysis():
+    data = request.json
+    testing_id = data['testing_id']
+    email = data['email']
+    neutrophils = data['neutrophils']
+    monocytes = data['monocytes']
+    eosinophils = data['eosinophils']
+    basophils = data['basophils']
+    lymphocytes = data['lymphocytes']
+
+    try:
+        cursor.execute(
+            "INSERT INTO analysis (testing_id, email, neutrophils, monocytes, eosinophils, basophils, lymphocytes) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (testing_id, email, neutrophils, monocytes, eosinophils, basophils, lymphocytes)
+        )
+        db.commit()
+        return jsonify({"message": "Analysis saved successfully!"})
+    except mysql.connector.Error as err:
+        return jsonify({"message": f"Failed to save analysis: {err}"}), 400
+
+if __name__ == '__main__':
+    app.run(host="0.0.0.0", port=5000, debug=True)
